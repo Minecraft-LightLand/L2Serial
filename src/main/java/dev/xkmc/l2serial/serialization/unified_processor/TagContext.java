@@ -13,6 +13,8 @@ import dev.xkmc.l2serial.serialization.type_cache.TypeInfo;
 import dev.xkmc.l2serial.util.Wrappers;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -66,17 +68,21 @@ public class TagContext extends TreeContext<Tag, CompoundTag, ListTag> {
 		for (String str : ctag.getAllKeys()) {
 			Class kcls = key.getAsClass();
 			Object mkey = null;
-			if (kcls == String.class) mkey = str;
-			else if (kcls.isEnum()) mkey = Enum.valueOf(kcls, str);
-			else if (HolderCodec.INS.predicate(kcls))
-				mkey = HolderCodec.INS.deserializeValue(this, StringTag.valueOf(str), key, null);
-			else if (Handlers.CODEC_MAP.containsKey(kcls))
-				mkey = deserializeCodec(Handlers.CODEC_MAP.get(kcls), StringTag.valueOf(str));
-			else if (Handlers.NBT_MAP.containsKey(kcls))
-				mkey = Handlers.NBT_MAP.get(kcls).fromTag(StringTag.valueOf(str));
+			try {
+				if (kcls == String.class) mkey = str;
+				else if (kcls.isEnum()) mkey = Enum.valueOf(kcls, str);
+				else if (HolderCodec.INS.predicate(kcls))
+					mkey = HolderCodec.INS.deserializeValue(this, StringTag.valueOf(str), key, null);
+				else if (Handlers.CODEC_MAP.containsKey(kcls))
+					mkey = deserializeCodec(Handlers.CODEC_MAP.get(kcls), StringTag.valueOf(str));
+				else if (Handlers.NBT_MAP.containsKey(kcls))
+					mkey = Handlers.NBT_MAP.get(kcls).fromTag(StringTag.valueOf(str));
+			} catch (Exception ex) {
+				LogManager.getLogger().throwing(Level.WARN, ex);
+			}
+			if (mkey == null) continue;
 			Tag t = ctag.get(str);
-			if (mkey != null)
-				map.put(mkey, UnifiedCodec.deserializeValue(this, t == null ? NULL : t, val, null));
+			map.put(mkey, UnifiedCodec.deserializeValue(this, t == null ? NULL : t, val, null));
 		}
 		return map;
 	}
@@ -98,7 +104,17 @@ public class TagContext extends TreeContext<Tag, CompoundTag, ListTag> {
 
 	@Override
 	public Object deserializeCodec(CodecReg<?> cls, Tag e) {
-		return cls.codec().decode(ops(), e).getOrThrow().getFirst();
+		try {
+			var result = cls.codec().decode(ops(), e);
+			if (result.error().isPresent()) {
+				LogManager.getLogger().warn("Failed to decode a value: {}", result.error().get().message());
+				return null;
+			}
+			return result.result().orElse(null);
+		} catch (Exception ex) {
+			LogManager.getLogger().throwing(Level.WARN, ex);
+			return null;
+		}
 	}
 
 	@Override

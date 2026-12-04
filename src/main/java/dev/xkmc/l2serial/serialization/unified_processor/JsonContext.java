@@ -15,6 +15,8 @@ import dev.xkmc.l2serial.serialization.type_cache.TypeInfo;
 import dev.xkmc.l2serial.util.Wrappers;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -47,7 +49,17 @@ public class JsonContext extends TreeContext<JsonElement, JsonObject, JsonArray>
 
 	@Override
 	public Object deserializeCodec(CodecReg<?> cls, JsonElement e) {
-		return cls.codec().decode(ops(), e).getOrThrow().getFirst();
+		try {
+			var result = cls.codec().decode(ops(), e);
+			if (result.error().isPresent()) {
+				LogManager.getLogger().warn("Failed to decode a value: {}", result.error().get().message());
+				return null;
+			}
+			return result.result().orElse(null);
+		} catch (Exception ex) {
+			LogManager.getLogger().throwing(Level.WARN, ex);
+			return null;
+		}
 	}
 
 	@Override
@@ -124,16 +136,20 @@ public class JsonContext extends TreeContext<JsonElement, JsonObject, JsonArray>
 		for (Map.Entry<String, JsonElement> ent : e.getAsJsonObject().entrySet()) {
 			Class kcls = ckey.getAsClass();
 			Object key = null;
-			if (kcls == String.class) key = ent.getKey();
-			else if (kcls.isEnum()) key = Enum.valueOf(kcls, ent.getKey());
-			else if (HolderCodec.INS.predicate(kcls))
-				key = HolderCodec.INS.deserializeValue(this, new JsonPrimitive(ent.getKey()), ckey, null);
-			else if (Handlers.CODEC_MAP.containsKey(kcls))
-				key = deserializeCodec(Handlers.CODEC_MAP.get(kcls), new JsonPrimitive(ent.getKey()));
-			else if (Handlers.JSON_MAP.containsKey(kcls))
-				key = Handlers.JSON_MAP.get(kcls).fromJson(new JsonPrimitive(ent.getKey()));
-			if (key != null)
-				((Map) ans).put(key, UnifiedCodec.deserializeValue(this, ent.getValue(), cval, null));
+			try {
+				if (kcls == String.class) key = ent.getKey();
+				else if (kcls.isEnum()) key = Enum.valueOf(kcls, ent.getKey());
+				else if (HolderCodec.INS.predicate(kcls))
+					key = HolderCodec.INS.deserializeValue(this, new JsonPrimitive(ent.getKey()), ckey, null);
+				else if (Handlers.CODEC_MAP.containsKey(kcls))
+					key = deserializeCodec(Handlers.CODEC_MAP.get(kcls), new JsonPrimitive(ent.getKey()));
+				else if (Handlers.JSON_MAP.containsKey(kcls))
+					key = Handlers.JSON_MAP.get(kcls).fromJson(new JsonPrimitive(ent.getKey()));
+			} catch (Exception ex) {
+				LogManager.getLogger().throwing(Level.WARN, ex);
+			}
+			if (key == null) continue;
+			((Map) ans).put(key, UnifiedCodec.deserializeValue(this, ent.getValue(), cval, null));
 		}
 		return ans;
 	}

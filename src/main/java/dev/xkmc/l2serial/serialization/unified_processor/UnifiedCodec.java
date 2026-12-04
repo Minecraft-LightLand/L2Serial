@@ -62,18 +62,30 @@ public class UnifiedCodec {
 				cls = real.get().right().get();
 			}
 		}
+		Object result;
 		if (ctx.hasSpecialHandling(cls.getAsClass())) {
-			return ctx.deserializeSpecial(cls.getAsClass(), e);
+			result = ctx.deserializeSpecial(cls.getAsClass(), e);
+		} else {
+			var codecReg = Handlers.CODEC_MAP.get(cls.getAsClass());
+			if (codecReg != null) {
+				result = ctx.deserializeCodec(codecReg, e);
+			} else {
+				GenericCodec gen = GenericCodec.find(cls, ans);
+				if (gen == null) {
+					return deserializeObject(ctx, ctx.castAsMap(e), cls.toCache(), ans);
+				}
+				result = gen.deserializeValue(ctx, e, cls, ans);
+			}
 		}
-		var codecReg = Handlers.CODEC_MAP.get(cls.getAsClass());
-		if (codecReg != null) {
-			return ctx.deserializeCodec(codecReg, e);
-		}
-		GenericCodec gen = GenericCodec.find(cls, ans);
-		if (gen != null) {
-			return gen.deserializeValue(ctx, e, cls, ans);
-		}
-		return deserializeObject(ctx, ctx.castAsMap(e), cls.toCache(), ans);
+		return fallback(cls, ans, result);
+	}
+
+	@Nullable
+	private static Object fallback(TypeInfo cls, @Nullable Object ans, @Nullable Object result) {
+		if (result != null) return result;
+		if (ans != null) return ans;
+		NullDefer<?> nil = NullDefer.get(cls.getAsClass());
+		return nil == null ? null : nil.getNullDefault();
 	}
 
 	public static <C extends UnifiedContext<E, O, A>, E, O extends E, A extends E>
