@@ -62,15 +62,31 @@ public class UnifiedCodec {
 				cls = real.get().right().get();
 			}
 		}
+		Object result;
 		if (ctx.hasSpecialHandling(cls.getAsClass())) {
-			return ctx.deserializeSpecial(cls.getAsClass(), e);
-		}
-		for (GenericCodec codec : Handlers.LIST) {
-			if (codec.predicate(cls, ans)) {
-				return codec.deserializeValue(ctx, e, cls, ans);
+			result = ctx.deserializeSpecial(cls.getAsClass(), e);
+		} else {
+			GenericCodec gen = null;
+			for (GenericCodec codec : Handlers.LIST) {
+				if (codec.predicate(cls, ans)) {
+					gen = codec;
+					break;
+				}
 			}
+			if (gen == null) {
+				return deserializeObject(ctx, ctx.castAsMap(e), cls.toCache(), ans);
+			}
+			result = gen.deserializeValue(ctx, e, cls, ans);
 		}
-		return deserializeObject(ctx, ctx.castAsMap(e), cls.toCache(), ans);
+		return fallback(cls, ans, result);
+	}
+
+	@Nullable
+	private static Object fallback(TypeInfo cls, @Nullable Object ans, @Nullable Object result) {
+		if (result != null) return result;
+		if (ans != null) return ans;
+		NullDefer<?> nil = NullDefer.get(cls.getAsClass());
+		return nil == null ? null : nil.getNullDefault();
 	}
 
 	public static <C extends UnifiedContext<E, O, A>, E, O extends E, A extends E>

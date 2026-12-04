@@ -17,6 +17,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -116,6 +117,7 @@ public class Handlers {
 	// register null defer
 	static {
 		new SimpleNullDefer<>(ItemStack.class, ItemStack.EMPTY);
+		new SimpleNullDefer<>(Item.class, Items.AIR);
 		new SimpleNullDefer<>(Ingredient.class, Ingredient.EMPTY);
 		new PrimitiveNullDefer<>(Integer.class, 0);
 		new PrimitiveNullDefer<>(int.class, 0);

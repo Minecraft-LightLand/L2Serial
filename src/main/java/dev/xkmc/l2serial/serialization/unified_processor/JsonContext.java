@@ -6,6 +6,8 @@ import com.mojang.datafixers.util.Pair;
 import dev.xkmc.l2serial.serialization.custom_handler.Handlers;
 import dev.xkmc.l2serial.serialization.type_cache.FieldCache;
 import dev.xkmc.l2serial.serialization.type_cache.TypeInfo;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -89,9 +91,17 @@ public class JsonContext extends TreeContext<JsonElement, JsonObject, JsonArray>
 	public Object deserializeEfficientMap(JsonElement e, TypeInfo ckey, TypeInfo cval, Object ans) throws Exception {
 		((Map) ans).clear();
 		for (Map.Entry<String, JsonElement> ent : e.getAsJsonObject().entrySet()) {
-			Object key = ckey.getAsClass() == String.class ? ent.getKey() :
-					ckey.getAsClass().isEnum() ? Enum.valueOf((Class) ckey.getAsClass(), ent.getKey()) :
-							Handlers.JSON_MAP.get(ckey.getAsClass()).fromJson(new JsonPrimitive(ent.getKey()));
+			Class kcls = ckey.getAsClass();
+			Object key = null;
+			try {
+				if (kcls == String.class) key = ent.getKey();
+				else if (kcls.isEnum()) key = Enum.valueOf(kcls, ent.getKey());
+				else if (Handlers.JSON_MAP.containsKey(kcls))
+					key = Handlers.JSON_MAP.get(kcls).fromJson(new JsonPrimitive(ent.getKey()));
+			} catch (Exception ex) {
+				LogManager.getLogger().throwing(Level.WARN, ex);
+			}
+			if (key == null) continue;
 			((Map) ans).put(key, UnifiedCodec.deserializeValue(this, ent.getValue(), cval, null));
 		}
 		return ans;
