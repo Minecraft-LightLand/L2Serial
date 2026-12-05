@@ -110,7 +110,7 @@ public class TagContext extends TreeContext<Tag, CompoundTag, ListTag> {
 				LogManager.getLogger().warn("Failed to decode a value: {}", result.error().get().message());
 				return null;
 			}
-			return result.result().orElse(null);
+			return result.result().map(Pair::getFirst).orElse(null);
 		} catch (Exception ex) {
 			LogManager.getLogger().throwing(Level.WARN, ex);
 			return null;
